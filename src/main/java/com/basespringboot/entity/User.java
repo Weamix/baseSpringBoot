@@ -1,5 +1,6 @@
 package com.basespringboot.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -22,4 +23,7 @@ public class User {
 
     @Column(nullable = false)
     private String department;
+
+    @JsonIgnore
+    private String password;
 }
