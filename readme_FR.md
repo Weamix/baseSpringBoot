@@ -1,90 +1,130 @@
+[Read the documentation in English](readme.md)
+
 # API Réseau Social Interne (R3.03)
 
-Une API RESTful développée avec **Java 21**, **Spring Boot** et **PostgreSQL**. Ce projet implémente le backend d'un réseau social interne d'entreprise, permettant aux employés (`User`) de publier, consulter, modifier et supprimer des publications (`Post`).
+Une API RESTful Spring Boot utilisant Java 21, Maven et PostgreSQL. Ce projet implémente le backend d'un réseau social interne d'entreprise permettant aux employés (`User`) de s'inscrire, de s'authentifier par JWT, ainsi que de publier, lire, modifier et supprimer des publications (`Post`).
 
 ## Membres de l'équipe
 
-* **Blouin Alexis**
-* **Goddefroy François**
-* **Duriez Théo**
+- **Blouin Alexis**
+- **Goddefroy François**
+- **Duriez Théo**
 
 ## Prérequis
 
-* Docker Engine ou Docker Desktop
-* Docker Compose (commande `docker-compose` ou `docker compose`)
-* Java 21 (en cas d'exécution locale hors Docker)
+- Docker Engine ou Docker Desktop
+- Docker Compose (`docker compose` / `docker-compose`)
+- Java 21 (en cas d'exécution locale hors Docker)
 
-## Architecture & Modèle de Données
+## Architecture et modèle de données
 
-Le projet suit une **architecture en couches (N-Tier)** standard :
+Le projet suit une architecture en couches Spring Boot :
 
-* `controller` : Endpoints REST gérant les requêtes et réponses HTTP.
-* `service` : Logique métier et règles de validation.
-* `repository` : Couche d'accès aux données utilisant Spring Data JPA.
-* `entity` : Modèles de base de données (`User` et `Post` liés par une relation `@ManyToOne`).
-* `dto` : Objets de transfert de données (*Data Transfer Objects*) pour la validation des requêtes.
-* `exception` : Gestion globale des erreurs (`@RestControllerAdvice`).
+- `security` : configuration Spring Security (`STATELESS`), `JwtService` (HMAC-SHA256), `JwtAuthenticationFilter` (`OncePerRequestFilter`), `CustomUserDetailsService` et hachage des mots de passe avec BCrypt.
+- `controller` : contrôleurs REST (`@RestController`) gérant les requêtes HTTP, la validation (`@Valid`) et les réponses.
+- `service` : logique métier et règles de validation.
+- `repository` : couche d'accès aux données via Spring Data JPA (`JpaRepository`).
+- `entity` : modèles persistés (`User` et `Post`) reliés par une relation `@ManyToOne`.
+- `dto` : objets de transfert de données (`RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserResponseDto`, etc.) pour valider les entrées et formater les sorties.
+- `exception` : gestion centralisée des erreurs (`@RestControllerAdvice`) renvoyant des réponses JSON structurées (`400`, `401`, `403`, `404`, `409`).
+- `config` : configuration OpenAPI / Swagger (`OpenApiConfig`) incluant le schéma d'authentification `bearerAuth`.
 
-## Lancement du projet
+## Lancement
 
 ### Option 1 : Docker Compose complet (Application + Base de données)
 
-Depuis la racine du projet, exécutez :
+Depuis la racine du projet, exécute :
 
 ```bash
 docker compose up
 ```
 
-Compose construit l'image de l'application, démarre PostgreSQL, attend que la base de données soit opérationnelle, puis lance l'application. Au premier lancement, la construction de l'image peut prendre quelques minutes.
+Docker Compose construit l'image de l'application, démarre PostgreSQL, attend que la base soit prête puis lance l'API. Au premier lancement, la construction de l'image peut prendre quelques minutes.
 
-Une fois l'application démarrée via Docker, elle est accessible sur <http://localhost:8080>. PostgreSQL est exposé sur `localhost:5433`.
+Une fois l'application démarrée, l'API est accessible sur `http://localhost:8080`. PostgreSQL est exposé sur `localhost:5433`.
 
-Pour exécuter les conteneurs en arrière-plan, utilisez `docker compose up -d`. Pour les arrêter, exécutez `docker compose down` depuis la racine du projet.
+Pour lancer les conteneurs en arrière-plan, utilise `docker compose up -d`. Pour les arrêter, exécute `docker compose down` depuis la racine du projet.
 
-### Option 2 : Développement local (Base de données sur Docker + Application sur IDE/Maven)
+### Option 2 : Développement local (Base dans Docker + Application en IDE/Maven)
 
-Pour démarrer uniquement PostgreSQL et Adminer dans Docker :
+Démarre PostgreSQL et Adminer dans Docker :
 
 ```bash
 docker compose up -d postgres adminer
 ```
 
-Lancez ensuite `BaseSpringBootApplication.java` depuis VS Code ou via la commande `./mvnw spring-boot:run`. En mode local (`application.yaml`), l'API est accessible sur <http://localhost:8084>.
+Lance ensuite `BaseSpringBootApplication.java` depuis VS Code ou avec `./mvnw spring-boot:run`, en renseignant les propriétés de base de données et JWT (`jwt.secret`, `jwt.expiration`, `SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5433/base_db`, `SPRING_DATASOURCE_USERNAME=postgres`, `SPRING_DATASOURCE_PASSWORD=postgrespassword`). En local, l'API est disponible sur `http://localhost:8080`.
 
-### Gestion de la base de données (Adminer)
+## Gestion de la base de données (Adminer)
 
-La configuration Compose utilise un volume nommé (`postgres_data`) afin de conserver les données de la base lorsque les conteneurs sont arrêtés.
+La configuration Compose utilise un volume nommé (`postgres_data`) afin de conserver les données lorsque les conteneurs sont arrêtés.
 
-Adminer est accessible sur <http://localhost:8081/?pgsql=postgres&username=postgres&db=base_db> pour gérer la base de données PostgreSQL via une interface web (Mot de passe : `postgrespassword`).
+Adminer est accessible à l'adresse `http://localhost:8081/?pgsql=postgres&username=postgres&db=base_db` pour administrer PostgreSQL via une interface web (Mot de passe : `postgrespassword`).
 
 ## Réinitialiser la base de données
 
-Si la base de données est dans un état instable et que vous souhaitez repartir de zéro, exécutez :
+Si la base est dans un état incohérent et que tu souhaites repartir de zéro :
 
 ```bash
 docker compose down -v
 docker compose up -d
 ```
 
-L'option `-v` supprime le volume de la base de données : **toutes les données enregistrées seront définitivement effacées**. La seconde commande recrée les conteneurs en arrière-plan.
+L'option `-v` supprime le volume de données : **toutes les données enregistrées en base seront définitivement effacées**. La seconde commande recrée les conteneurs en arrière-plan.
 
-## Documentation de l'API (Swagger UI)
+## Sécurité et authentification (JWT)
 
-Une fois l'application démarrée, la documentation interactive est accessible via Swagger UI :
+L'API utilise **Spring Security** en mode **sans état (`STATELESS`)** avec des jetons **JWT (HMAC-SHA256)** et le hachage **BCrypt** :
 
-- **Interface Swagger UI :** http://localhost:8084/swagger-ui/index.html
-- **Spécification OpenAPI (JSON) :** http://localhost:8084/v3/api-docs
+- **Routes publiques** : `/api/auth/register`, `/api/auth/login`, `/swagger-ui/**`, `/v3/api-docs/**`
+- **Routes protégées** (`/api/users/**`, `/api/posts/**`) : exigent l'en-tête `Authorization: Bearer <token>`.
 
-## Documentation de l'API
+Dans Swagger UI, clique sur **Authorize**, colle ton token JWT, puis exécute les routes protégées.
 
-URL de base (en local) : `http://localhost:8084`
+## Documentation API (Swagger UI)
 
-### 1. Utilisateurs (`/api/users`)
+Une fois l'application démarrée, la documentation interactive est disponible :
 
-| Méthode | Endpoint | Description | Statut de succès |
+- **Swagger UI** : `http://localhost:8080/swagger-ui/index.html`
+- **OpenAPI JSON** : `http://localhost:8080/v3/api-docs`
+
+## Endpoints de l'API
+
+URL de base : `http://localhost:8080`
+
+### 0. Authentification (`/api/auth`)
+
+| Méthode | Endpoint | Description | Code succès |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/users` | Créer un nouveau profil employé | `201 Created` |
-| `GET` | `/api/users` | Récupérer tous les utilisateurs | `200 OK` |
+| `POST` | `/api/auth/register` | Inscrire un utilisateur, hacher le mot de passe (BCrypt) et renvoyer un token JWT | `201 Created` |
+| `POST` | `/api/auth/login` | Authentifier l'utilisateur et renvoyer un token JWT | `200 OK` |
+
+**Exemple de requête (`POST /api/auth/register`) :**
+
+```json
+{
+  "username": "theo.duriez",
+  "email": "theo.duriez@company.com",
+  "password": "password123",
+  "department": "IT"
+}
+```
+
+**Exemple de requête (`POST /api/auth/login`) :**
+
+```json
+{
+  "email": "theo.duriez@company.com",
+  "password": "password123"
+}
+```
+
+### 1. Utilisateurs (`/api/users`) — Nécessite `Authorization: Bearer <token>`
+
+| Méthode | Endpoint | Description | Code succès |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/users` | Créer un profil employé | `201 Created` |
+| `GET` | `/api/users` | Récupérer la liste des utilisateurs | `200 OK` |
 | `GET` | `/api/users/{id}` | Récupérer un utilisateur par son ID | `200 OK` |
 | `PUT` | `/api/users/{id}` | Mettre à jour un utilisateur existant | `200 OK` |
 | `DELETE` | `/api/users/{id}` | Supprimer un utilisateur | `204 No Content` |
@@ -99,15 +139,15 @@ URL de base (en local) : `http://localhost:8084`
 }
 ```
 
-### 2. Publications (`/api/posts`)
+### 2. Publications (`/api/posts`) — Nécessite `Authorization: Bearer <token>`
 
-| Méthode | Endpoint | Description | Statut de succès |
+| Méthode | Endpoint | Description | Code succès |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/posts` | Publier un nouveau message (nécessite un `userId` existant) | `201 Created` |
-| `GET` | `/api/posts` | Récupérer toutes les publications | `200 OK` |
-| `GET` | `/api/posts/{id}` | Récupérer une publication par son ID | `200 OK` |
-| `PUT` | `/api/posts/{id}` | Modifier le contenu d'une publication | `200 OK` |
-| `DELETE` | `/api/posts/{id}` | Supprimer une publication | `204 No Content` |
+| `POST` | `/api/posts` | Publier un nouveau post (nécessite un `userId` existant) | `201 Created` |
+| `GET` | `/api/posts` | Récupérer tous les posts | `200 OK` |
+| `GET` | `/api/posts/{id}` | Récupérer un post par son ID | `200 OK` |
+| `PUT` | `/api/posts/{id}` | Modifier le contenu d'un post | `200 OK` |
+| `DELETE` | `/api/posts/{id}` | Supprimer un post | `204 No Content` |
 
 **Exemple de requête (`POST /api/posts`) :**
 
