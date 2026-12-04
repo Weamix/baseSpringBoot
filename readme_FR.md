@@ -2,7 +2,7 @@
 
 # API Réseau Social Interne (R3.03)
 
-Une API RESTful Spring Boot utilisant Java 21, Maven et PostgreSQL. Ce projet implémente le backend d'un réseau social interne d'entreprise permettant aux employés (`User`) de s'inscrire, de s'authentifier par JWT, ainsi que de publier, lire, modifier et supprimer des publications (`Post`).
+Une API RESTful Spring Boot utilisant Java 21, Maven et PostgreSQL. Ce projet implémente le backend d'un réseau social interne d'entreprise permettant aux employés (`User`) de s'inscrire, de s'authentifier par JWT, de publier, lire, modifier et supprimer des publications (`Post`), ainsi que d'enrichir leurs messages avec des emojis récupérés depuis une API externe (`EmojiHub`).
 
 ## Membres de l'équipe
 
@@ -15,19 +15,20 @@ Une API RESTful Spring Boot utilisant Java 21, Maven et PostgreSQL. Ce projet im
 - Docker Engine ou Docker Desktop
 - Docker Compose (`docker compose` / `docker-compose`)
 - Java 21 (en cas d'exécution locale hors Docker)
+- Client API Bruno (optionnel, pour exécuter la collection de tests versionnée)
 
 ## Architecture et modèle de données
 
 Le projet suit une architecture en couches Spring Boot :
 
 - `security` : configuration Spring Security (`STATELESS`), `JwtService` (HMAC-SHA256), `JwtAuthenticationFilter` (`OncePerRequestFilter`), `CustomUserDetailsService` et hachage des mots de passe avec BCrypt.
-- `controller` : contrôleurs REST (`@RestController`) gérant les requêtes HTTP, la validation (`@Valid`) et les réponses.
-- `service` : logique métier et règles de validation.
+- `controller` : contrôleurs REST (`@RestController`) gérant les requêtes HTTP, la validation (`@Valid`), les annotations Swagger (`@Tag`, `@Operation`) et les réponses (`AuthController`, `UserController`, `PostController`, `EmojiController`).
+- `service` : logique métier, règles de validation et consommation d'API externe via Spring `RestClient` (`EmojiService` avec mécanisme de secours local).
 - `repository` : couche d'accès aux données via Spring Data JPA (`JpaRepository`).
 - `entity` : modèles persistés (`User` et `Post`) reliés par une relation `@ManyToOne`.
-- `dto` : objets de transfert de données (`RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserResponseDto`, etc.) pour valider les entrées et formater les sorties.
+- `dto` : objets de transfert de données (`RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserResponseDto`, `PostDto`, `EmojiResponseDto`) pour valider les entrées et formater les sorties.
 - `exception` : gestion centralisée des erreurs (`@RestControllerAdvice`) renvoyant des réponses JSON structurées (`400`, `401`, `403`, `404`, `409`).
-- `config` : configuration OpenAPI / Swagger (`OpenApiConfig`) incluant le schéma d'authentification `bearerAuth`.
+- `config` : configuration OpenAPI / Swagger (`OpenApiConfig` avec schéma `bearerAuth`) et initialisation automatique des données (`DataSeederConfig`).
 
 ## Lancement
 
@@ -55,6 +56,10 @@ docker compose up -d postgres adminer
 
 Lance ensuite `BaseSpringBootApplication.java` depuis VS Code ou avec `./mvnw spring-boot:run`, en renseignant les propriétés de base de données et JWT (`jwt.secret`, `jwt.expiration`, `SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5433/base_db`, `SPRING_DATASOURCE_USERNAME=postgres`, `SPRING_DATASOURCE_PASSWORD=postgrespassword`). En local, l'API est disponible sur `http://localhost:8080`.
 
+### Initialisation automatique des données (`DataSeederConfig`)
+
+Au démarrage de l'application, si la table `users` est vide, `DataSeederConfig` insère automatiquement deux employés de démonstration (`alice@company.com` et `bob@company.com`) ainsi que deux publications initiales.
+
 ## Gestion de la base de données (Adminer)
 
 La configuration Compose utilise un volume nommé (`postgres_data`) afin de conserver les données lorsque les conteneurs sont arrêtés.
@@ -77,16 +82,26 @@ L'option `-v` supprime le volume de données : **toutes les données enregistré
 L'API utilise **Spring Security** en mode **sans état (`STATELESS`)** avec des jetons **JWT (HMAC-SHA256)** et le hachage **BCrypt** :
 
 - **Routes publiques** : `/api/auth/register`, `/api/auth/login`, `/swagger-ui/**`, `/v3/api-docs/**`
-- **Routes protégées** (`/api/users/**`, `/api/posts/**`) : exigent l'en-tête `Authorization: Bearer <token>`.
+- **Routes protégées** (`/api/users/**`, `/api/posts/**`, `/api/emojis/**`) : exigent l'en-tête `Authorization: Bearer <token>`.
 
 Dans Swagger UI, clique sur **Authorize**, colle ton token JWT, puis exécute les routes protégées.
 
-## Documentation API (Swagger UI)
+## Documentation API et tests (Swagger UI & Bruno)
+
+### Swagger UI
 
 Une fois l'application démarrée, la documentation interactive est disponible :
 
 - **Swagger UI** : `http://localhost:8080/swagger-ui/index.html`
 - **OpenAPI JSON** : `http://localhost:8080/v3/api-docs`
+
+### Collection Bruno
+
+Une collection **Bruno** prête à l'emploi (`Mini Réseau Social Interne API`) est incluse dans le dépôt :
+
+1. Ouvre la collection dans Bruno et sélectionne l'environnement local (`baseUrl`).
+2. Exécute `Auth > POST register` ou `Auth > POST login` : un script *Post-Response* enregistre automatiquement le token JWT dans la variable d'environnement `{{token}}`.
+3. Toutes les requêtes des dossiers `Users`, `Posts` et `Emojis` héritent automatiquement du Bearer token.
 
 ## Endpoints de l'API
 
@@ -154,6 +169,25 @@ URL de base : `http://localhost:8080`
 ```json
 {
   "content": "Bonjour l'équipe ! Bienvenue sur notre nouveau réseau social interne.",
+  "userId": 1
+}
+```
+
+### 3. API Externe Emojis (`/api/emojis`) — Nécessite `Authorization: Bearer <token>`
+
+Intègre l'API externe **EmojiHub** (`https://emojihub.yurace.pro/api`) via Spring `RestClient`, convertit les codes Unicode en caractères emoji prêts à l'emploi et inclut une liste locale de secours en cas d'indisponibilité du service externe.
+
+| Méthode | Endpoint | Description | Code succès |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/emojis/random` | Récupérer un emoji aléatoire depuis EmojiHub | `200 OK` |
+| `GET` | `/api/emojis/category/{category}` | Lister les emojis d'une catégorie (ex. `smileys-and-people`) | `200 OK` |
+| `POST` | `/api/emojis/post` | Créer un post en ajoutant automatiquement un emoji aléatoire à la fin du contenu | `201 Created` |
+
+**Exemple de requête (`POST /api/emojis/post`) :**
+
+```json
+{
+  "content": "Bon vendredi à tous",
   "userId": 1
 }
 ```

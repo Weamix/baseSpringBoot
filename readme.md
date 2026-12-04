@@ -2,7 +2,7 @@
 
 # Internal Social Network API (R3.03)
 
-A Spring Boot RESTful API using Java 21, Maven, and PostgreSQL. This project implements the backend of an internal company social network, allowing employees (`User`) to register, authenticate with JWT, and publish, read, update, and delete posts (`Post`).
+A Spring Boot RESTful API using Java 21, Maven, and PostgreSQL. This project implements the backend of an internal company social network, allowing employees (`User`) to register, authenticate with JWT, publish, read, update, and delete posts (`Post`), and enrich publications with emojis fetched from an external API (`EmojiHub`).
 
 ## Team Members
 
@@ -15,19 +15,20 @@ A Spring Boot RESTful API using Java 21, Maven, and PostgreSQL. This project imp
 - Docker Engine or Docker Desktop
 - Docker Compose (`docker compose` / `docker-compose` command)
 - Java 21 (if running locally outside Docker)
+- Bruno API Client (optional, to run the versioned API collection)
 
 ## Architecture & Data Model
 
 The project follows a layered Spring Boot architecture:
 
 - `security`: Spring Security configuration (`STATELESS`), `JwtService` (HMAC-SHA256), `JwtAuthenticationFilter` (`OncePerRequestFilter`), `CustomUserDetailsService`, and BCrypt password encoding.
-- `controller`: REST endpoints (`@RestController`) handling HTTP requests, validation (`@Valid`), and responses.
-- `service`: Business logic and validation rules.
+- `controller`: REST endpoints (`@RestController`) handling HTTP requests, validation (`@Valid`), Swagger annotations (`@Tag`, `@Operation`), and responses (`AuthController`, `UserController`, `PostController`, `EmojiController`).
+- `service`: Business logic, validation rules, and external API integration via Spring `RestClient` (`EmojiService` with local fallback).
 - `repository`: Data access layer using Spring Data JPA (`JpaRepository`).
 - `entity`: Database models (`User` and `Post`) linked by a `@ManyToOne` relationship.
-- `dto`: Data Transfer Objects (`RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserResponseDto`, etc.) for request validation and response shaping.
+- `dto`: Data Transfer Objects (`RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserResponseDto`, `PostDto`, `EmojiResponseDto`) for request validation and response shaping.
 - `exception`: Global error handling (`@RestControllerAdvice`) returning structured JSON errors (`400`, `401`, `403`, `404`, `409`).
-- `config`: OpenAPI / Swagger configuration (`OpenApiConfig`) including the `bearerAuth` scheme.
+- `config`: OpenAPI / Swagger configuration (`OpenApiConfig` with `bearerAuth`) and automatic database seeding (`DataSeederConfig`).
 
 ## Launch
 
@@ -55,6 +56,10 @@ docker compose up -d postgres adminer
 
 Then run `BaseSpringBootApplication.java` from VS Code or with `./mvnw spring-boot:run`, passing your local database and JWT properties (`jwt.secret`, `jwt.expiration`, `SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5433/base_db`, `SPRING_DATASOURCE_USERNAME=postgres`, `SPRING_DATASOURCE_PASSWORD=postgrespassword`). In local mode, the API is available at `http://localhost:8080`.
 
+### Initial Database Seeding (`DataSeederConfig`)
+
+At startup, if the `users` table is empty, `DataSeederConfig` automatically populates the database with two sample employees (`alice@company.com` and `bob@company.com`) and two initial posts.
+
 ## Database Management (Adminer)
 
 The Compose configuration uses a named volume (`postgres_data`) to retain database data when the containers are stopped.
@@ -77,16 +82,26 @@ The `-v` option deletes the database volume, so **all stored database data will 
 The API uses **Spring Security** in **stateless** mode with **JWT (HMAC-SHA256)** tokens and **BCrypt** password hashing:
 
 - **Public endpoints**: `/api/auth/register`, `/api/auth/login`, `/swagger-ui/**`, `/v3/api-docs/**`
-- **Protected endpoints** (`/api/users/**`, `/api/posts/**`): require the `Authorization: Bearer <token>` header.
+- **Protected endpoints** (`/api/users/**`, `/api/posts/**`, `/api/emojis/**`): require the `Authorization: Bearer <token>` header.
 
 In Swagger UI, click **Authorize**, paste your JWT token, and execute protected endpoints.
 
-## API Documentation (Swagger UI)
+## API Documentation & Testing (Swagger UI & Bruno)
+
+### Swagger UI
 
 Once the application is running, interactive API documentation is available via Swagger UI:
 
 - **Swagger UI**: `http://localhost:8080/swagger-ui/index.html`
 - **OpenAPI JSON**: `http://localhost:8080/v3/api-docs`
+
+### Bruno Collection
+
+A ready-to-use **Bruno** collection (`Mini Réseau Social Interne API`) is included in the repository:
+
+1. Open the collection in Bruno and select the local environment (`baseUrl`).
+2. Run `Auth > POST register` or `Auth > POST login`: a Post-Response script automatically saves the returned JWT into the `{{token}}` environment variable.
+3. All requests in `Users`, `Posts`, and `Emojis` inherit the Bearer token automatically.
 
 ## API Endpoints
 
@@ -154,6 +169,25 @@ Base URL: `http://localhost:8080`
 ```json
 {
   "content": "Hello team! Welcome to our new internal social network.",
+  "userId": 1
+}
+```
+
+### 3. External Emojis API (`/api/emojis`) — Requires `Authorization: Bearer <token>`
+
+Integrates with the external **EmojiHub** API (`https://emojihub.yurace.pro/api`) via Spring `RestClient`, converts Unicode values into ready-to-use emoji characters, and includes an automatic local fallback list if the external service is unreachable.
+
+| Method | Endpoint | Description | Success Status |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/emojis/random` | Fetch a random emoji from EmojiHub | `200 OK` |
+| `GET` | `/api/emojis/category/{category}` | List emojis by category (e.g., `smileys-and-people`) | `200 OK` |
+| `POST` | `/api/emojis/post` | Create a post and automatically append a random emoji to its content | `201 Created` |
+
+**Example Request (`POST /api/emojis/post`):**
+
+```json
+{
+  "content": "Happy Friday everyone",
   "userId": 1
 }
 ```
