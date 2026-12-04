@@ -1,4 +1,5 @@
 package com.basespringboot.service;
+
 import com.basespringboot.dto.GenreDTO;
 import com.basespringboot.entity.Genre;
 import com.basespringboot.repository.GenreRepository;
@@ -7,9 +8,8 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException; // Packages pour gérer les exceptions
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
-
 
 @Service
 @Transactional
@@ -21,76 +21,83 @@ public class GenreServiceImpl implements GenreService {
         this.genreRepository = genreRepository;
     }
 
+    // READ - Récupérer tous les genres
     @Override
     public List<GenreDTO> findAll() {
-        return genreRepository.findAll()      // find all the data in the repository
+        return genreRepository.findAll()
                 .stream()
-                .map(this::toDto)  // Convert the data to a DTO
+                .map(this::toDto)
                 .toList();
     }
 
-    /* 
-    Implementing the CRUD functions 
-    => they are mapped to HTTP GET/POST/PUT/DELETE 
-    HTTP requests in the controller.
-    */ 
-
-    // GET method
+    // READ - Récupérer un genre par ID
     @Override
     public GenreDTO findById(Long id) {
         return toDto(getGenreOrThrow(id));
     }
 
-    // Implementing create : corresponds to the POST method
+    // CREATE - Ajouter un genre
     @Override
     public GenreDTO create(GenreDTO dto) {
-        Genre genre = toEntity(dto);                   // converts the DTO in a ```Genre``` object
-        Genre saved = genreRepository.save(genre);     // saves the data in the database
-        return toDto(saved);                           // the saved data is converted to a DTO and sent to our code
+        Genre genre = toEntity(dto);
+        Genre saved = genreRepository.save(genre);
+        return toDto(saved);
     }
 
-    // Implementing the GET method using setters and the ```save()``` native function
+    // UPDATE - Modifier un genre
     @Override
     public GenreDTO update(Long id, GenreDTO dto) {
-        Genre genre = getGenreOrThrow(id);        // 1. Look for the genre using the ID or return 404 if not found
-        genre.setName(dto.name());                  // 2. Alter the objet's values
-        genre.setDescription(dto.description());
-        Genre saved = genreRepository.save(genre); // 3. Save the changes
-        return toDto(saved);                      // 4. Using the DTO : sending the updated
-    }
+        Genre genre = getGenreOrThrow(id);
 
-    /*
-    Implementing the ```delete()``` function
-    => corresponds to the ```DELETE``` HTTP request
-    */
-    @Override
-    public void delete(Long id) {
-        Genre genre = getGenreOrThrow(id);   // 1. on vérifie qu'il existe (sinon 404)
-        if (!genre.getSeries().isEmpty()) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Impossible de supprimer ce genre : des séries y sont liées");
-        }
-        genreRepository.delete(genre);       // 2. on le supprime
-    }
-
-    // Convert the entity in a usable object (DTO)
-    private GenreDTO toDto(Genre genre) {
-        return new GenreDTO(genre.getId(), genre.getName(), genre.getDescription());
-    }
-
-    // Convert the DTO in an entity to insert
-    private Genre toEntity(GenreDTO dto) {
-        Genre genre = new Genre();
         genre.setName(dto.name());
         genre.setDescription(dto.description());
+
+        Genre saved = genreRepository.save(genre);
+        return toDto(saved);
+    }
+
+    // DELETE - Supprimer un genre
+    @Override
+    public void delete(Long id) {
+        Genre genre = getGenreOrThrow(id);
+
+        if (!genre.getSeries().isEmpty()
+                || !genre.getFilms().isEmpty()) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Impossible de supprimer ce genre : des films ou des séries y sont liés"
+            );
+        }
+
+        genreRepository.delete(genre);
+    }
+
+    // Convertir une entité en DTO
+    private GenreDTO toDto(Genre genre) {
+        return new GenreDTO(
+                genre.getId(),
+                genre.getName(),
+                genre.getDescription()
+        );
+    }
+
+    // Convertir un DTO en entité
+    private Genre toEntity(GenreDTO dto) {
+        Genre genre = new Genre();
+
+        genre.setName(dto.name());
+        genre.setDescription(dto.description());
+
         return genre;
     }
 
-    // Look for a genre and show it or return 404 if not found
+    // Vérifier si le genre existe
     private Genre getGenreOrThrow(Long id) {
         return genreRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Genre introuvable avec l'id " + id));
+                        HttpStatus.NOT_FOUND,
+                        "Genre introuvable avec l'id " + id
+                ));
     }
 }

@@ -1,4 +1,5 @@
 package com.basespringboot.entity;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,20 +15,26 @@ public class Genre {
     @OneToMany(mappedBy = "genre")
     private List<Serie> series = new ArrayList<>();
 
-    @Id // Indicates that this is the entity's ID (pimary key?)
-    @GeneratedValue(strategy = GenerationType.IDENTITY) // Indiated that the value is generated during the creation
+    @OneToMany(mappedBy = "genre")
+    private List<Film> films = new ArrayList<>();
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     private String name;
     private String description;
 
-    public Genre() {}   // Mandatory to use JPA
+    public Genre() {}
 
     public List<Serie> getSeries() {
         return series;
     }
 
-    // Getters and setters (useful to access pprivate attributes)
+    public List<Film> getFilms() {
+        return films;
+    }
+
     public Long getId() {
         return id;
     }

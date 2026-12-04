@@ -13,13 +13,14 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: update # Save the preexisting data : update
+      ddl-auto: update
     show-sql: true
     defer-datasource-initialization: true
     properties:
       hibernate:
         format_sql: true
     open-in-view: false
+
   sql:
     init:
-      mode: always
+      mode: never
