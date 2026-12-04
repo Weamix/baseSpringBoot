@@ -1,0 +1,6 @@
+name: Serveur local Spring Boot
+variables:
+  - name: baseUrl
+    value: http://localhost:8084
+  - name: token
+    value: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0aGVvLmR1cmllekBjb21wYW55LmNvbSIsImlhdCI6MTc5NjMwMTg1MCwiZXhwIjoxNzk2Mzg4MjUwfQ.3E0jgYGwejoRg4MG8UQjJ65CG9jyscPPLfvzD6ZuHTY
